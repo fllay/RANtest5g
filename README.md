@@ -54,6 +54,26 @@ graph TD
 
 ---
 
+## 🚀 Automated Deployment (Ansible)
+
+This repository includes a fully functional Ansible playbook (`playbook.yaml`) to automate the deployment of the test infrastructure across all nodes.
+
+### 1. Configure the Inventory
+The `inventory.yaml` file defines the IP addresses and SSH proxies for your nodes:
+- `core_pc`: The primary server acting as the traffic sink and jump host.
+- `pis`: A group of 5G UEs (Raspberry Pis, or Android devices running Termux).
+
+If you swap the Raspberry Pi for an Android phone, simply update the `ansible_host` under the `pi1` node to point to the phone's IP address. Note that for Termux, you may need to specify `ansible_port: 8022`.
+
+### 2. Run the Playbook
+Run the playbook from your Mac to automatically install Docker, set up the Nginx test webserver, and distribute `iperf3` and HTTP testing tools (`ab`) to their respective targets:
+```bash
+ansible-playbook playbook.yaml -k -K
+```
+*(You will be prompted for your SSH password `-k`, and sudo password `-K`).*
+
+---
+
 ## 🛠️ Performing Tests
 
 ### 1. Prerequisite: The Core PC
@@ -113,4 +133,64 @@ For manual web surfing over Android 5G:
 ```bash
 ssh -J pi@192.168.68.30 android@10.45.0.5 -p 8022
 ab -n 1000 -c 50 http://192.168.68.30/1mb.dat
+```
+
+---
+
+## 📊 Example Test Outputs
+
+### 1. Automated Python Script (`get_metrics_api.py`)
+This script orchestrates `iperf3` and `ping` to generate a comprehensive 5G network performance report.
+
+```text
+====================================================
+  5G TESTBED REPORT — Pi (10.45.0.4) → Core (192.168.68.30)
+====================================================
+
+📡 LATENCY (ping ICMP RTT)
+----------------------------------------
+  Min:          15.111 ms
+  Avg:          30.28 ms
+  Max:          40.902 ms
+  Jitter(mdev): 6.655 ms
+  Packet Loss:  0%
+
+🚀 THROUGHPUT (iperf3 TCP)
+----------------------------------------
+  Uplink   (Pi → Core): 22.23 Mbps  (retransmits: 1)
+  Downlink (Core → Pi): 108.31 Mbps  (retransmits: 938)
+
+📶 JITTER
+----------------------------------------
+  Ping mdev:    6.655 ms  (ICMP, ≈ jitter)
+  (UDP iperf3 test unavailable — using ping mdev as jitter proxy)
+====================================================
+```
+
+### 2. Application Layer Load Testing (`ab`)
+This example simulates 50 concurrent users aggressively requesting a static 1MB generic payload over the 5G network.
+
+```text
+Server Software:        nginx/1.24.0
+Server Hostname:        192.168.68.30
+Server Port:            80
+
+Document Path:          /1mb.dat
+Document Length:        1048576 bytes
+
+Concurrency Level:      50
+Time taken for tests:   83.799 seconds
+Complete requests:      1000
+Failed requests:        0
+Total transferred:      1048840000 bytes
+Requests per second:    11.93 [#/sec] (mean)
+Time per request:       4189.937 [ms] (mean)
+Transfer rate:          12222.83 [Kbytes/sec] received
+
+Connection Times (ms)
+              min  mean[+/-sd] median   max
+Connect:       15  341 134.7    350    1355
+Processing:  1450 3762 1457.2   3310    9516
+Waiting:       29  329 122.1    330    1233
+Total:       1761 4103 1440.8   3710    9898
 ```
