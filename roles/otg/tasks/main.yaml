@@ -1,0 +1,131 @@
+---
+- name: Install OTG build and runtime dependencies
+  apt:
+    name:
+      - golang
+      - git
+      - make
+      - iperf3
+      - libiperf-dev
+      - libpcap-dev
+      - python3-pip
+      - python3-venv
+      - patch
+    state: present
+    update_cache: yes
+  ignore_errors: yes
+
+- name: Create OTG directory
+  file:
+    path: "{{ otg_install_dir }}"
+    state: directory
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+
+- name: Create Magna configuration directory
+  file:
+    path: "{{ magna_cert_dir }}"
+    state: directory
+    mode: '0755'
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+  become: yes
+
+- name: Generate self-signed TLS certificate for Magna
+  command: >
+    openssl req -x509 -newkey rsa:4096 -keyout {{ magna_cert_dir }}/key.pem
+    -out {{ magna_cert_dir }}/cert.pem -days 365 -nodes
+    -subj "/C=US/ST=State/L=City/O=Organization/OU=Unit/CN=magna"
+  args:
+    creates: "{{ magna_cert_dir }}/cert.pem"
+  become: yes
+
+- name: Set ownership on certificate files
+  file:
+    path: "{{ item }}"
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0600'
+  become: yes
+  loop:
+    - "{{ magna_cert_dir }}/cert.pem"
+    - "{{ magna_cert_dir }}/key.pem"
+
+- name: Download and extract Magna
+  unarchive:
+    src: https://github.com/openconfig/magna/archive/refs/heads/main.zip
+    dest: "{{ otg_install_dir }}"
+    remote_src: yes
+    creates: "{{ otg_install_dir }}/magna-main"
+
+- name: Deploy pre-patched ip.go with UDP support
+  copy:
+    src: ip.go
+    dest: "{{ otg_install_dir }}/magna-main/flows/ip/ip.go"
+
+
+
+- name: Build Magna
+  shell: go build -o magna ./cmd/magna
+  args:
+    chdir: "{{ otg_install_dir }}/magna-main"
+
+- name: Deploy systemd service for Magna
+  template:
+    src: magna.service.j2
+    dest: /etc/systemd/system/magna.service
+  notify: restart magna
+
+- name: Ensure Magna service is started and enabled
+  systemd:
+    name: magna
+    enabled: yes
+    state: started
+
+- name: Deploy local metrics collector script (API Bridge)
+  copy:
+    dest: /home/{{ ansible_user }}/pi_metrics.py
+    content: |
+      import subprocess
+      import json
+      import re
+      import sys
+
+      def get_stats():
+          try:
+              # Get the last 50 lines of Magna logs
+              cmd = "sudo journalctl -u magna -n 50 --no-pager"
+              output = subprocess.check_output(cmd, shell=True).decode('utf-8')
+              
+              # Look for the last line containing flow statistics
+              # Format: "f1: sent 1000 packets (total: 5000) in ..."
+              flow_lines = [l for l in output.split('\n') if 'total:' in l.lower() and 'f1' in l]
+              
+              if not flow_lines:
+                  # If no flow lines yet, check for startup line
+                  if 'generating flow' in output.lower():
+                      return {"sent": 0, "received": 0, "status": "starting"}
+                  return {"sent": 0, "received": 0, "status": "no_traffic"}
+
+              last_line = flow_lines[-1]
+              
+              # Extract counts
+              total_match = re.search(r'total:\s*(\d+)', last_line)
+              recv_match = re.search(r'received\s*(\d+)', last_line)
+              
+              return {
+                  "sent": int(total_match.group(1)) if total_match else 0,
+                  "received": int(recv_match.group(1)) if recv_match else 0,
+                  "status": "ok",
+                  "raw_log": last_line.strip()
+              }
+          except Exception as e:
+              return {"status": "error", "message": str(e)}
+
+      if __name__ == "__main__":
+          print("---JSON_START---")
+          print(json.dumps(get_stats()))
+    owner: "{{ ansible_user }}"
+    group: "{{ ansible_user }}"
+    mode: '0755'
+

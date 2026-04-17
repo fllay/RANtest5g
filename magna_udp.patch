@@ -1,0 +1,68 @@
+--- flows/ip/ip.go
++++ flows/ip/ip.go
+@@ -57,6 +57,7 @@
+ 		ethernet *otg.FlowHeader
+ 		ip4      *otg.FlowHeader
+ 		ip6      *otg.FlowHeader
++		udp      *otg.FlowHeader
+ 	)
+ 
+ 	for _, layer := range f.Packet {
+@@ -82,6 +83,8 @@
+ 				return nil, fmt.Errorf("IPv4 in IPv6 not handled by IP plugin")
+ 			}
+ 			ip6 = layer
++		case otg.FlowHeader_Choice_udp:
++			udp = layer
+ 		default:
+ 			return nil, fmt.Errorf("IP plugin does not handle layer %s", t)
+ 		}
+@@ -139,6 +142,7 @@
+ 
+ Version: 4,
+ 				TTL:     32,
++				Protocol: layers.IPProtocolUDP,
+ 			})
+ 	case ip6 != nil:
+ 		if dstT := ip6.GetIpv6().GetDst().GetChoice(); dstT != otg.PatternFlowIpv6Dst_Choice_value {
+@@ -172,6 +176,14 @@
+ 				HopLimit: 32,
+ 			})
+ 	}
++
++	if udp != nil {
++		pktLayers = append(pktLayers, &layers.UDP{
++			SrcPort: layers.UDPPort(udp.GetUdp().GetSrcPort().GetValue()),
++			DstPort: layers.UDPPort(udp.GetUdp().GetDstPort().GetValue()),
++		})
++	}
+ 
+ 	// Build a packet payload consisting of 64-bytes to ensure that we have a
+ 	// valid packet.
+@@ -193,6 +205,10 @@
+ 	}
+ 	switch spec := hdrs[len(hdrs)-2].(type) {
+ 	case *layers.IPv4:
++		return fmt.Sprintf("ip src host %s and ip dst host %s", spec.SrcIP, spec.DstIP), nil
++	case *layers.UDP:
++		ipSpec := hdrs[len(hdrs)-3].(*layers.IPv4)
++		return fmt.Sprintf("ip src host %s and ip dst host %s", ipSpec.SrcIP, ipSpec.DstIP), nil
+ 	case *layers.IPv6:
+ 		return fmt.Sprintf("ip6 src host %s and ip6 dst host %s", spec.SrcIP, spec.DstIP), nil
+ 	default:
+@@ -213,8 +229,14 @@
+ 
+ 	// TODO: add unit tests, this previously read -1, but we expect the ultimate packet
+ 	// layer is the payload of the packet according to the spec generated above.
+-	innerSpec := hdrs[len(hdrs)-2] // choose the IPv4 header
+-	switch spec := innerSpec.(type) {
++	innerSpec := hdrs[len(hdrs)-2]
++	checkLayer := innerSpec
++	if _, ok := innerSpec.(*layers.UDP); ok {
++		checkLayer = hdrs[len(hdrs)-3]
++	}
++
++	switch spec := checkLayer.(type) {
+ 	case *layers.IPv4:
+ 		recv := p.Layer(layers.LayerTypeIPv4)
+ 		recvIP4, recvOK := recv.(*layers.IPv4)

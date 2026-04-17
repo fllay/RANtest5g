@@ -1,0 +1,34 @@
+---
+- name: Install Waveshare-CM dependencies
+  apt:
+    name:
+      - git
+      - make
+      - gcc
+      - libqmi-utils
+      - libmbim-utils
+      - udhcpc
+    state: present
+
+- name: Clone waveshare-CM repository
+  git:
+    repo: https://github.com/waveshare/waveshare-CM.git
+    dest: "{{ waveshare_cm_dir }}"
+    force: yes
+
+- name: Build waveshare-CM
+  make:
+    chdir: "{{ waveshare_cm_dir }}"
+
+- name: Create systemd service for waveshare-CM
+  template:
+    src: waveshare-cm.service.j2
+    dest: /etc/systemd/system/waveshare-cm.service
+    mode: '0644'
+  notify: restart waveshare-cm
+
+- name: Enable and start waveshare-cm service
+  systemd:
+    name: waveshare-cm
+    enabled: yes
+    state: started

@@ -1,0 +1,13 @@
+all:
+  hosts:
+    core_pc:
+      ansible_host: 192.168.68.30
+      ansible_user: pi
+  children:
+    pis:
+      hosts:
+        pi1:
+          ansible_host: 10.45.0.4
+          ansible_user: pi
+          # Proxy through Core PC
+          ansible_ssh_common_args: '-o ProxyJump=pi@192.168.68.30'

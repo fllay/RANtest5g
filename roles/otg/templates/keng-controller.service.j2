@@ -1,0 +1,14 @@
+[Unit]
+Description=OTG KENG Controller
+After=network.target
+
+[Service]
+Type=simple
+User={{ ansible_user }}
+WorkingDirectory={{ otg_install_dir }}/keng-controller-main
+# By default keng-controller looks for engines on localhost or can be configured via flags
+ExecStart={{ otg_install_dir }}/keng-controller-main/keng-controller
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

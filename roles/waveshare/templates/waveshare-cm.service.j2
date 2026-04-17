@@ -1,0 +1,13 @@
+[Unit]
+Description=Waveshare 5G Connection Manager
+After=network.target
+
+[Service]
+Type=simple
+ExecStart={{ waveshare_cm_dir }}/quectel-CM -s {{ waveshare_apn }}
+Restart=always
+RestartSec=5
+User=root
+
+[Install]
+WantedBy=multi-user.target

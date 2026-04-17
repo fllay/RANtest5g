@@ -1,0 +1,12 @@
+services:
+  snappi-server:
+    image: ghcr.io/open-traffic-generator/snappi-server:latest
+    network_mode: host
+    restart: always
+  
+  magna:
+    image: ghcr.io/open-traffic-generator/magna:latest
+    network_mode: host
+    privileged: true
+    restart: always
+    command: ["--api-server=localhost:5000"]

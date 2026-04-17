@@ -1,0 +1,19 @@
+[Unit]
+Description=Magna OTG Engine
+After=network.target
+
+[Service]
+Type=simple
+User=root
+WorkingDirectory={{ otg_install_dir }}/magna-main
+# Magna usually takes an -ip flag for the IP to listen on, or uses default.
+# -certfile and -keyfile are required for gNMI server to start.
+ExecStart={{ otg_install_dir }}/magna-main/magna \
+  -certfile {{ magna_cert_dir }}/cert.pem \
+  -keyfile {{ magna_cert_dir }}/key.pem \
+  -port 40051 \
+  -telemetry_port 50051
+Restart=always
+
+[Install]
+WantedBy=multi-user.target

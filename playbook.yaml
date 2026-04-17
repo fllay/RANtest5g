@@ -1,0 +1,94 @@
+---
+- name: Setup 5G Testbed on Raspberry Pi
+  hosts: pis
+  become: yes
+  roles:
+    - { role: docker, tags: ['docker'] }
+    - { role: otg, tags: ['otg'] }
+  tasks:
+    - name: Install apache2-utils (for 'ab' HTTP load testing)
+      apt:
+        name: apache2-utils
+        state: present
+
+- name: Setup Core PC (Jump Host) components if needed
+  hosts: core_pc
+  become: yes
+  # Add core pc specific tasks here if needed, 
+  # but for now we mainly use it as a jump host.
+  tasks:
+    - name: Ensure python3 is installed on Core PC
+      apt:
+        name: python3
+        state: present
+      ignore_errors: yes
+
+    - name: Deploy Echo Server script to Core PC
+      copy:
+        src: echo_server.py
+        dest: /home/{{ ansible_user }}/echo_server.py
+        mode: '0755'
+
+    - name: Ensure bare-metal nginx is stopped and disabled
+      service:
+        name: nginx
+        state: stopped
+        enabled: no
+      ignore_errors: yes
+
+    - name: Force kill any lingering bare-metal nginx processes (free port 80)
+      command: pkill -9 nginx
+      ignore_errors: yes
+
+    - name: Remove bare-metal nginx package
+      apt:
+        name: nginx
+        state: absent
+
+    - name: Ensure testhttp directory structure exists
+      file:
+        path: /home/pi/src/docker_libre_gnb/testhttp/html
+        state: directory
+        mode: '0755'
+        owner: pi
+        group: pi
+
+    - name: Create docker-compose.yaml for testhttp
+      copy:
+        dest: /home/pi/src/docker_libre_gnb/testhttp/docker-compose.yaml
+        mode: '0644'
+        owner: pi
+        group: pi
+        content: |
+          version: '3.8'
+          services:
+            nginx:
+              image: nginx:alpine
+              container_name: testhttp-nginx
+              ports:
+                - "80:80"
+              volumes:
+                - ./html:/usr/share/nginx/html:ro
+
+    - name: Create 1MB dummy payload for Docker Nginx
+      command: dd if=/dev/urandom of=/home/pi/src/docker_libre_gnb/testhttp/html/1mb.dat bs=1M count=1
+      args:
+        creates: /home/pi/src/docker_libre_gnb/testhttp/html/1mb.dat
+
+    - name: Create 10MB dummy payload for Docker Nginx
+      command: dd if=/dev/urandom of=/home/pi/src/docker_libre_gnb/testhttp/html/10mb.dat bs=1M count=10
+      args:
+        creates: /home/pi/src/docker_libre_gnb/testhttp/html/10mb.dat
+
+    - name: Start docker-compose stack for testhttp
+      community.docker.docker_compose_v2:
+        project_src: /home/pi/src/docker_libre_gnb/testhttp
+        state: present
+      ignore_errors: yes
+      register: docker_compose_result
+
+    - name: Fallback to shell if community.docker is not installed
+      command: docker compose up -d
+      args:
+        chdir: /home/pi/src/docker_libre_gnb/testhttp
+      when: docker_compose_result.failed is defined and docker_compose_result.failed

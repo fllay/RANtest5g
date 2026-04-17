@@ -1,0 +1,3 @@
+---
+waveshare_apn: internet
+waveshare_cm_dir: "/home/{{ ansible_user }}/waveshare-CM"

@@ -1,0 +1,5 @@
+---
+otg_install_dir: "/home/{{ ansible_user }}/otg"
+magna_cert_dir: "/etc/magna"
+otg_iperf3_port: 5001
+keng_controller_port: 5000

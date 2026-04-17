@@ -1,0 +1,14 @@
+[Unit]
+Description=OTG iperf3 Engine
+After=network.target
+
+[Service]
+Type=simple
+User={{ ansible_user }}
+WorkingDirectory={{ otg_install_dir }}/otg-iperf3-main
+# Using default flags, adjust if needed
+ExecStart={{ otg_install_dir }}/otg-iperf3-main/otg-iperf3
+Restart=always
+
+[Install]
+WantedBy=multi-user.target
