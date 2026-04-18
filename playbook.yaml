@@ -1,4 +1,12 @@
 ---
+- name: Setup 5G Testbed on Android Termux
+  hosts: androids
+  gather_facts: no
+  tasks:
+    - name: Bootstrap Termux Networking Tools (iperf3, apache2, python)
+      raw: pkg update -y && pkg install -y python iperf3 apache2
+      changed_when: false
+
 - name: Setup 5G Testbed on Raspberry Pi
   hosts: pis
   become: yes

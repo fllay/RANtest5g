@@ -85,9 +85,13 @@ The Core PC acts as the traffic sink and jump host. Ensure the backend services 
 The Pi natively supports all required packages. Ansible (`playbook.yaml`) handles the setup automatically.
 
 **Automated Python Testing:**
-Run the orchestration script from your local Mac to capture Latency and Bidirectional Throughput:
+Run the orchestration script from your local Mac. It will automatically detect all nodes in its registry and prompt you to select the target UE:
 ```bash
 python3 get_metrics_api.py
+```
+Or to bypass the menu:
+```bash
+python3 get_metrics_api.py --ue pi1
 ```
 
 **Manual Concurrent Web Surfing:**
@@ -118,15 +122,9 @@ Android is an ideal UE node because it evaluates real commercial modem behaviors
 **Executing Tests Against Android:**
 Note that Termux `sshd` runs on port **8022** and dynamically assigns users (e.g., `u0_a123`). However, Termux accepts **any** login name as long as the password is correct!
 
-To use `get_metrics_api.py` with your phone, simply update the variables at the top of the script:
-```python
-# Updated for Termux
-TARGET_PI    = "10.45.0.5" # Your Android Phone's IP
-USER         = "android"   # Can be literally any word
-PORT         = 8022
-
-# Update the SSH shell command in the script to include the custom port:
-f'ssh -p {PORT} -J {USER}@{JUMP_HOST} {USER}@{TARGET_PI} "{cmd}"'
+Because `get_metrics_api.py` now has a built-in UE registry, you do not need to edit any code. Just select the Android UE from the interactive menu or pass it directly:
+```bash
+python3 get_metrics_api.py --ue s55_ue
 ```
 
 For manual web surfing over Android 5G:

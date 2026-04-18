@@ -11,3 +11,12 @@ all:
           ansible_user: pi
           # Proxy through Core PC
           ansible_ssh_common_args: '-o ProxyJump=pi@192.168.68.30'
+    androids:
+      hosts:
+        s55_ue:
+          ansible_host: 10.45.0.2
+          ansible_user: android
+          ansible_port: 8022
+          ansible_ssh_common_args: '-o ProxyJump=pi@192.168.68.30'
+          # Termux specific python interpreter path
+          ansible_python_interpreter: /data/data/com.termux/files/usr/bin/python

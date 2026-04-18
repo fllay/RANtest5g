@@ -2,17 +2,29 @@ import subprocess
 import json
 import re
 
-# Connection details
+import argparse
+
+# Global Jump Host and Core PC settings
 JUMP_HOST    = "192.168.68.30"
-TARGET_PI    = "10.45.0.4"
+JUMP_USER    = "pi"
 IPERF_SERVER = "192.168.68.30"
-USER         = "pi"
 DURATION     = 10
 PING_COUNT   = 20
 
+# UE Registry
+UES = {
+    "pi1": {"ip": "10.45.0.4", "user": "pi", "port": 22},
+    "s55_ue": {"ip": "10.45.0.2", "user": "android", "port": 8022}
+}
+
+TARGET_IP = ""
+TARGET_USER = ""
+TARGET_PORT = 22
+
 def ssh(cmd):
-    """Run a command on the Pi via SSH Jump Host."""
-    full = f'ssh -J {USER}@{JUMP_HOST} {USER}@{TARGET_PI} "{cmd}"'
+    """Run a command on the selected UE via SSH Jump Host."""
+    port_arg = f"-p {TARGET_PORT} " if TARGET_PORT != 22 else ""
+    full = f'ssh {port_arg}-J {JUMP_USER}@{JUMP_HOST} {TARGET_USER}@{TARGET_IP} "{cmd}"'
     return subprocess.check_output(full, shell=True, stderr=subprocess.DEVNULL).decode()
 
 def run_latency_test():
@@ -64,7 +76,8 @@ def run_jitter_test():
     print(f"Running iperf3 UDP jitter test ({DURATION}s)...")
     cmd = f"iperf3 -c {IPERF_SERVER} -u -b 10M -t {DURATION} -J"
     try:
-        full_cmd = f'ssh -J {USER}@{JUMP_HOST} {USER}@{TARGET_PI} "{cmd}"'
+        port_arg = f"-p {TARGET_PORT} " if TARGET_PORT != 22 else ""
+        full_cmd = f'ssh {port_arg}-J {JUMP_USER}@{JUMP_HOST} {TARGET_USER}@{TARGET_IP} "{cmd}"'
         raw = subprocess.check_output(full_cmd, shell=True, stderr=subprocess.PIPE).decode()
         result = json.loads(raw)
         end = result.get("end", {})
@@ -96,7 +109,7 @@ def run_jitter_test():
 
 def print_report(lat, ul, dl, jitter):
     print("\n" + "=" * 52)
-    print(f"  5G TESTBED REPORT — Pi ({TARGET_PI}) → Core ({IPERF_SERVER})")
+    print(f"  5G TESTBED REPORT — UE ({TARGET_IP}) → Core ({IPERF_SERVER})")
     print("=" * 52)
 
     print("\n📡 LATENCY (ping ICMP RTT)")
@@ -136,6 +149,35 @@ def print_report(lat, ul, dl, jitter):
 
 if __name__ == "__main__":
     import time
+    
+    parser = argparse.ArgumentParser(description="5G Testbed Metrics Gatherer")
+    parser.add_argument("--ue", choices=list(UES.keys()), help="Specify the UE to test")
+    args = parser.parse_args()
+
+    selected_ue = args.ue
+    if not selected_ue:
+        print("Available UEs:")
+        ue_names = list(UES.keys())
+        for idx, name in enumerate(ue_names):
+            print(f"{idx+1}. {name} ({UES[name]['ip']})")
+        
+        choice = input(f"Select UE [1-{len(ue_names)}]: ").strip()
+        try:
+            choice_idx = int(choice) - 1
+            if 0 <= choice_idx < len(ue_names):
+                selected_ue = ue_names[choice_idx]
+            else:
+                print("Invalid selection.")
+                exit(1)
+        except ValueError:
+            print("Invalid input.")
+            exit(1)
+
+    print(f"\n--- Selected UE: {selected_ue} ---")
+    TARGET_IP = UES[selected_ue]["ip"]
+    TARGET_USER = UES[selected_ue]["user"]
+    TARGET_PORT = UES[selected_ue]["port"]
+
     lat    = run_latency_test()
     time.sleep(2)
     ul, dl = run_throughput_test()
